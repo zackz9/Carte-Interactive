@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Carte de Disponibilité Internationale</title>
+    <link href="https://cdn.jsdelivr.net/gh/StephanWagner/svgMap@v2.14.0/dist/svgMap.min.css" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            padding: 30px 20px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+        }
+        
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+        
+        .header-title {
+            color: white;
+        }
+        
+        .header-title h1 {
+            font-size: 2.2em;
+            margin-bottom: 5px;
+        }
+        
+        .header-title p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+        
+        .region-selector {
+            position: relative;
+        }
+        
+        .region-selector label {
+            color: white;
+            font-weight: 600;
+            margin-right: 10px;
+            font-size: 1.1em;
+        }
+        
+        .region-selector select {
+            padding: 12px 40px 12px 20px;
+            font-size: 1.1em;
+            border: 2px solid white;
+            border-radius: 8px;
+            background: white;
+            color: #2c3e50;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%232c3e50' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            background-size: 20px;
+        }
+        
+        .region-selector select:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        
+        .region-selector select:focus {
+            outline: none;
+            border-color: #3498db;
+            box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.3);
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 30px auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            padding: 30px;
+        }
+        
+        .stats-bar {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 30px;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .stat-card {
+            flex: 1;
+            min-width: 200px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+            border-radius: 10px;
+            color: white;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        
+        .stat-card.active {
+            background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+        }
+        
+        .stat-number {
+            font-size: 2.5em;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        
+        .stat-label {
+            font-size: 1em;
+            opacity: 0.9;
+        }
+        
+        .instructions {
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border: 2px solid #dee2e6;
+        }
+        
+        .instructions h3 {
+            margin-top: 0;
+            margin-bottom: 15px;
+            color: #2c3e50;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .instructions-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 15px;
+        }
+        
+        .instruction-item {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #3498db;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .instruction-item strong {
+            display: block;
+            margin-bottom: 5px;
+            color: #2c3e50;
+        }
+        
+        .instruction-item span {
+            color: #7f8c8d;
+            font-size: 0.95em;
+        }
+        
+        #mapContainer {
+            height: 600px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            background: #f8f9fa;
+        }
+        
+        .map-overlay {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(52, 152, 219, 0.95);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 0.95em;
+            z-index: 1000;
+            pointer-events: none;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+            font-weight: 600;
+        }
+        
+        .legend {
+            margin-top: 30px;
+            padding: 25px;
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            border-radius: 10px;
+            border: 2px solid #dee2e6;
+        }
+        
+        .legend h3 {
+            margin-top: 0;
+            margin-bottom: 15px;
+            color: #2c3e50;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .legend-items {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            flex-wrap: wrap;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 20px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        .legend-color {
+            width: 35px;
+            height: 35px;
+            border-radius: 8px;
+            border: 3px solid #ddd;
+        }
+        
+        .available {
+            background: #3498db;
+        }
+        
+        .unavailable {
+            background: #ecf0f1;
+        }
+        
+        .country-list {
+            margin-top: 20px;
+            padding: 25px;
+            background: linear-gradient(135deg, #e8f4f8 0%, #d4e9f2 100%);
+            border-radius: 10px;
+            border-left: 5px solid #3498db;
+        }
+        
+        .country-list h3 {
+            margin-top: 0;
+            margin-bottom: 20px;
+            color: #2c3e50;
+            font-size: 1.5em;
+        }
+        
+        .countries-by-region {
+            display: none;
+        }
+        
+        .countries-by-region.active {
+            display: block;
+        }
+        
+        .region-section {
+            margin-bottom: 25px;
+        }
+        
+        .region-section h4 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #3498db;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .country-list ul {
+            list-style: none;
+            padding: 0;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 15px;
+        }
+        
+        .country-list li {
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+        
+        .country-list li:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 5px 20px rgba(52, 152, 219, 0.3);
+            border-color: #3498db;
+        }
+        
+        .country-list li:before {
+            content: "✓";
+            color: white;
+            background: #3498db;
+            width: 25px;
+            height: 25px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            font-weight: bold;
+            font-size: 1em;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-content">
+            <div class="header-title">
+                <h1>🌍 Carte de Disponibilité Internationale</h1>
+                <p>Découvrez notre couverture mondiale par région</p>
+            </div>
+            <div class="region-selector">
+                <label for="regionSelect">🌐 Région :</label>
+                <select id="regionSelect">
+                    <option value="world">World (Monde entier)</option>
+                    <option value="africa">Africa (Afrique)</option>
+                    <option value="europe">Europe</option>
+                    <option value="north-america">North America (Amérique du Nord)</option>
+                    <option value="south-america">South America (Amérique du Sud)</option>
+                    <option value="asia">Asia (Asie)</option>
+                    <option value="oceania">Oceania (Océanie)</option>
+                    <option value="middle-east">Middle East (Moyen-Orient)</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="stats-bar">
+            <div class="stat-card active">
+                <div class="stat-number" id="totalCountries">8</div>
+                <div class="stat-label">Pays couverts</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="continentCount">3</div>
+                <div class="stat-label">Continents</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">100%</div>
+                <div class="stat-label">Disponibilité</div>
+            </div>
+        </div>
+
+        <div class="instructions">
+            <h3>ℹ️ Comment utiliser la carte interactive</h3>
+            <div class="instructions-grid">
+                <div class="instruction-item">
+                    <strong>🌐 Sélection de région</strong>
+                    <span>Choisissez un continent dans le menu déroulant pour filtrer l'affichage</span>
+                </div>
+                <div class="instruction-item">
+                    <strong>🖱️ Zoom & Pan</strong>
+                    <span>Molette pour zoomer, cliquez-glissez pour déplacer</span>
+                </div>
+                <div class="instruction-item">
+                    <strong>👆 Survol</strong>
+                    <span>Survolez un pays pour voir son statut détaillé</span>
+                </div>
+                <div class="instruction-item">
+                    <strong>📊 Statistiques</strong>
+                    <span>Consultez les stats en temps réel selon la région sélectionnée</span>
+                </div>
+            </div>
+        </div>
+        
+        <div id="mapContainer">
+            <div class="map-overlay" id="mapOverlay">🌍 Vue mondiale - 8 pays disponibles</div>
+        </div>
+        
+        <div class="legend">
+            <h3>🎨 Légende des couleurs</h3>
+            <div class="legend-items">
+                <div class="legend-item">
+                    <div class="legend-color available"></div>
+                    <span><strong>✓ Service Disponible</strong></span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color unavailable"></div>
+                    <span>Service Non Disponible</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="country-list">
+            <h3 id="listTitle">📋 Tous les pays couverts (8 pays)</h3>
+            
+            <div id="worldView" class="countries-by-region active">
+                <div class="region-section">
+                    <h4>🌍 Afrique (3 pays)</h4>
+                    <ul>
+                        <li><span>🇲🇦 Maroc</span></li>
+                        <li><span>🇲🇱 Mali</span></li>
+                        <li><span>🇪🇬 Égypte</span></li>
+                    </ul>
+                </div>
+                
+                <div class="region-section">
+                    <h4>🇪🇺 Europe (4 pays)</h4>
+                    <ul>
+                        <li><span>🇫🇷 France</span></li>
+                        <li><span>🇪🇸 Espagne</span></li>
+                        <li><span>🇵🇹 Portugal</span></li>
+                        <li><span>🇩🇪 Allemagne</span></li>
+                    </ul>
+                </div>
+                
+                <div class="region-section">
+                    <h4>🌎 Amérique du Nord (1 pays)</h4>
+                    <ul>
+                        <li><span>🇨🇦 Canada</span></li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div id="africaView" class="countries-by-region">
+                <ul>
+                    <li><span>🇲🇦 Maroc</span></li>
+                    <li><span>🇲🇱 Mali</span></li>
+                    <li><span>🇪🇬 Égypte</span></li>
+                </ul>
+            </div>
+            
+            <div id="europeView" class="countries-by-region">
+                <ul>
+                    <li><span>🇫🇷 France</span></li>
+                    <li><span>🇪🇸 Espagne</span></li>
+                    <li><span>🇵🇹 Portugal</span></li>
+                    <li><span>🇩🇪 Allemagne</span></li>
+                </ul>
+            </div>
+            
+            <div id="northAmericaView" class="countries-by-region">
+                <ul>
+                    <li><span>🇨🇦 Canada</span></li>
+                </ul>
+            </div>
+            
+            <div id="emptyView" class="countries-by-region">
+                <p style="text-align: center; color: #7f8c8d; padding: 30px;">
+                    ℹ️ Aucun pays disponible dans cette région pour le moment.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/StephanWagner/svgMap@v2.14.0/dist/svgMap.min.js"></script>
+    <script>
+        // Données des pays disponibles
+        const availableCountries = {
+            FR: { value: 1, name: 'France', region: 'europe' },
+            MA: { value: 1, name: 'Maroc', region: 'africa' },
+            ML: { value: 1, name: 'Mali', region: 'africa' },
+            EG: { value: 1, name: 'Égypte', region: 'africa' },
+            ES: { value: 1, name: 'Espagne', region: 'europe' },
+            PT: { value: 1, name: 'Portugal', region: 'europe' },
+            DE: { value: 1, name: 'Allemagne', region: 'europe' },
+            CA: { value: 1, name: 'Canada', region: 'north-america' },
+            AU: { value: 1, name: 'Australie', region: 'oceania' },
+            IN: { value: 1, name: 'Inde', region: 'asia' },
+            BR: { value: 1, name: 'Brésil', region: 'south-america' }
+        };
+
+        const regionInfo = {
+            world: { name: 'Monde entier', icon: '🌍', count: 8 },
+            africa: { name: 'Afrique', icon: '🌍', count: 3 },
+            europe: { name: 'Europe', icon: '🇪🇺', count: 4 },
+            'north-america': { name: 'Amérique du Nord', icon: '🌎', count: 1 },
+            'south-america': { name: 'Amérique du Sud', icon: '🌎', count: 0 },
+            asia: { name: 'Asie', icon: '🌏', count: 0 },
+            oceania: { name: 'Océanie', icon: '🌏', count: 0 },
+            'middle-east': { name: 'Moyen-Orient', icon: '🏜️', count: 0 }
+        };
+
+        let mapInstance = null;
+        let currentRegion = 'world';
+
+        function initMap() {
+            mapInstance = new svgMap({
+                targetElementID: 'mapContainer',
+                data: {
+                    data: {
+                        availability: {
+                            name: 'Disponibilité',
+                            format: '{0}',
+                            thousandSeparator: '',
+                            thresholdMax: 1,
+                            thresholdMin: 0
+                        }
+                    },
+                    applyData: 'availability',
+                    values: availableCountries
+                },
+                colorMax: '#3498db',
+                colorMin: '#ecf0f1',
+                colorNoData: '#ecf0f1',
+                flagType: 'emoji',
+                noDataText: 'Non disponible',
+                hideFlag: false,
+                mouseWheelZoomEnabled: true,
+                mouseWheelZoomWithKey: false,
+                
+                onGetTooltip: function(tooltipDiv, countryID, countryValues) {
+                    // Nettoyer le contenu précédent
+                    tooltipDiv.innerHTML = '';
+                    
+                    if (availableCountries[countryID]) {
+                        tooltipDiv.style.background = '#3498db';
+                        tooltipDiv.style.color = 'white';
+                        tooltipDiv.style.fontWeight = 'bold';
+                        tooltipDiv.style.borderRadius = '8px';
+                        tooltipDiv.style.padding = '12px';
+                        tooltipDiv.style.boxShadow = '0 4px 12px rgba(0,0,0,0.3)';
+                        
+                        const countryName = document.createElement('div');
+                        countryName.style.fontSize = '1.3em';
+                        countryName.style.marginBottom = '5px';
+                        countryName.textContent = availableCountries[countryID].name;
+                        
+                        const status = document.createElement('div');
+                        status.style.fontSize = '0.95em';
+                        status.textContent = '✓ Nos services sont disponibles dans ce pays';
+                        
+                        tooltipDiv.appendChild(countryName);
+                        tooltipDiv.appendChild(status);
+                    } else {
+                        tooltipDiv.style.background = '#95a5a6';
+                        tooltipDiv.style.color = 'white';
+                        tooltipDiv.style.borderRadius = '8px';
+                        tooltipDiv.style.padding = '12px';
+                        tooltipDiv.style.boxShadow = '0 4px 12px rgba(0,0,0,0.3)';
+                        
+                        const text = document.createElement('div');
+                        text.style.fontSize = '1.1em';
+                        text.textContent = 'Non disponible';
+                        
+                        tooltipDiv.appendChild(text);
+                    }
+                }
+            });
+        }
+
+        function updateView(region) {
+            currentRegion = region;
+            const info = regionInfo[region];
+            
+            // Mettre à jour l'overlay
+            document.getElementById('mapOverlay').textContent = 
+                `${info.icon} Vue ${info.name} - ${info.count} pays disponible${info.count > 1 ? 's' : ''}`;
+            
+            // Mettre à jour les stats
+            document.getElementById('totalCountries').textContent = info.count;
+            
+            // Calculer le nombre de continents concernés
+            let continents = new Set();
+            Object.values(availableCountries).forEach(country => {
+                if (region === 'world' || country.region === region) {
+                    continents.add(country.region);
+                }
+            });
+            document.getElementById('continentCount').textContent = 
+                region === 'world' ? 3 : 1;
+            
+            // Mettre à jour le titre de la liste
+            document.getElementById('listTitle').textContent = 
+                `📋 Pays couverts en ${info.name} (${info.count} pays)`;
+            
+            // Afficher/masquer les listes appropriées
+            document.querySelectorAll('.countries-by-region').forEach(el => {
+                el.classList.remove('active');
+            });
+            
+            if (region === 'world') {
+                document.getElementById('worldView').classList.add('active');
+            } else if (region === 'africa') {
+                document.getElementById('africaView').classList.add('active');
+            } else if (region === 'europe') {
+                document.getElementById('europeView').classList.add('active');
+            } else if (region === 'north-america') {
+                document.getElementById('northAmericaView').classList.add('active');
+            } else {
+                document.getElementById('emptyView').classList.add('active');
+            }
+        }
+
+        // Initialiser la carte
+        initMap();
+
+        // Gérer le changement de région
+        document.getElementById('regionSelect').addEventListener('change', function(e) {
+            updateView(e.target.value);
+        });
+    </script>
+</body>
+</html>
