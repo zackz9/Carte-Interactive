@@ -116,6 +116,13 @@
             color: white;
             text-align: center;
             box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            transition: transform 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.3);
         }
         
         .stat-card.active {
@@ -182,6 +189,19 @@
             overflow: hidden;
             position: relative;
             background: #f8f9fa;
+            transition: box-shadow 0.3s ease;
+        }
+        
+        #mapContainer:hover {
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        
+        #mapContainer svg {
+            transition: opacity 0.3s ease;
+        }
+        
+        #mapContainer.zooming svg {
+            pointer-events: none;
         }
         
         .map-overlay {
@@ -470,6 +490,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
     <script src="https://cdn.jsdelivr.net/gh/StephanWagner/svgMap@v2.14.0/dist/svgMap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
     <script>
         // Données des pays disponibles
         const availableCountries = {
@@ -480,10 +501,7 @@
             ES: { value: 1, name: 'Espagne', region: 'europe' },
             PT: { value: 1, name: 'Portugal', region: 'europe' },
             DE: { value: 1, name: 'Allemagne', region: 'europe' },
-            CA: { value: 1, name: 'Canada', region: 'north-america' },
-            AU: { value: 1, name: 'Australie', region: 'oceania' },
-            IN: { value: 1, name: 'Inde', region: 'asia' },
-            BR: { value: 1, name: 'Brésil', region: 'south-america' }
+            CA: { value: 1, name: 'Canada', region: 'north-america' }
         };
 
         const regionInfo = {
@@ -499,6 +517,19 @@
 
         let mapInstance = null;
         let currentRegion = 'world';
+        let svgPanZoom = null;
+
+        // Coordonnées de zoom pour chaque région (viewBox approximatif)
+        const regionZoom = {
+            world: { x: 0, y: 0, zoom: 1 },
+            africa: { x: 500, y: 400, zoom: 2.5 },
+            europe: { x: 500, y: 200, zoom: 3.5 },
+            'north-america': { x: 200, y: 200, zoom: 2.5 },
+            'south-america': { x: 300, y: 600, zoom: 2.5 },
+            asia: { x: 800, y: 300, zoom: 2 },
+            oceania: { x: 950, y: 600, zoom: 2.5 },
+            'middle-east': { x: 600, y: 350, zoom: 3.5 }
+        };
 
         function initMap() {
             mapInstance = new svgMap({
@@ -544,7 +575,7 @@
                         
                         const status = document.createElement('div');
                         status.style.fontSize = '0.95em';
-                        status.textContent = '✓ Nos services sont disponibles dans ce pays';
+                        status.textContent = '✓ Service disponible';
                         
                         tooltipDiv.appendChild(countryName);
                         tooltipDiv.appendChild(status);
@@ -563,18 +594,165 @@
                     }
                 }
             });
+
+            // Initialiser svg-pan-zoom après un court délai
+            setTimeout(() => {
+                const svgElement = document.querySelector('#mapContainer svg');
+                if (svgElement && typeof svgPanZoom !== 'undefined') {
+                    try {
+                        svgPanZoom = window.svgPanZoom(svgElement, {
+                            zoomEnabled: true,
+                            controlIconsEnabled: false,
+                            fit: true,
+                            center: true,
+                            minZoom: 0.5,
+                            maxZoom: 10
+                        });
+                    } catch(e) {
+                        console.log('SVG Pan Zoom already initialized');
+                    }
+                }
+            }, 500);
+        }
+
+        function zoomToRegion(region) {
+            const svgElement = document.querySelector('#mapContainer svg');
+            const mapContainer = document.getElementById('mapContainer');
+            if (!svgElement || !svgPanZoom) return;
+
+            // Ajouter classe pour désactiver temporairement les interactions
+            mapContainer.classList.add('zooming');
+
+            const zoom = regionZoom[region];
+            const currentZoom = svgPanZoom.getZoom();
+            const currentPan = svgPanZoom.getPan();
+            
+            if (region === 'world') {
+                // Animation GSAP pour retour à la vue mondiale
+                const targetZoom = 1;
+                const containerWidth = mapContainer.offsetWidth;
+                const containerHeight = mapContainer.offsetHeight;
+                
+                // Calculer le centre
+                const bbox = svgElement.getBBox();
+                const targetPan = {
+                    x: (containerWidth - bbox.width * targetZoom) / 2,
+                    y: (containerHeight - bbox.height * targetZoom) / 2
+                };
+
+                // Animation fluide avec GSAP
+                gsap.to({ zoom: currentZoom, panX: currentPan.x, panY: currentPan.y }, {
+                    zoom: targetZoom,
+                    panX: targetPan.x,
+                    panY: targetPan.y,
+                    duration: 1.2,
+                    ease: "power3.inOut",
+                    onUpdate: function() {
+                        svgPanZoom.zoom(this.targets()[0].zoom);
+                        svgPanZoom.pan({ x: this.targets()[0].panX, y: this.targets()[0].panY });
+                    },
+                    onComplete: function() {
+                        mapContainer.classList.remove('zooming');
+                        // Pulse effect sur l'overlay
+                        gsap.fromTo('.map-overlay', 
+                            { scale: 0.95, opacity: 0.7 },
+                            { scale: 1, opacity: 1, duration: 0.5, ease: "back.out(1.7)" }
+                        );
+                    }
+                });
+            } else {
+                // Zoomer sur une région spécifique avec GSAP
+                const containerWidth = mapContainer.offsetWidth;
+                const containerHeight = mapContainer.offsetHeight;
+                
+                const targetZoom = zoom.zoom;
+                const targetPan = {
+                    x: containerWidth / 2 - zoom.x * targetZoom,
+                    y: containerHeight / 2 - zoom.y * targetZoom
+                };
+
+                // Animation GSAP fluide et élastique
+                gsap.to({ zoom: currentZoom, panX: currentPan.x, panY: currentPan.y }, {
+                    zoom: targetZoom,
+                    panX: targetPan.x,
+                    panY: targetPan.y,
+                    duration: 1.5,
+                    ease: "power2.inOut",
+                    onUpdate: function() {
+                        svgPanZoom.zoom(this.targets()[0].zoom);
+                        svgPanZoom.pan({ x: this.targets()[0].panX, y: this.targets()[0].panY });
+                    },
+                    onComplete: function() {
+                        mapContainer.classList.remove('zooming');
+                        // Animation de "bounce" sur les pays disponibles
+                        animateAvailableCountries(region);
+                        // Pulse effect sur l'overlay
+                        gsap.fromTo('.map-overlay', 
+                            { scale: 0.95, opacity: 0.7 },
+                            { scale: 1, opacity: 1, duration: 0.5, ease: "back.out(1.7)" }
+                        );
+                    }
+                });
+            }
+
+            // Animation du conteneur pendant le zoom
+            gsap.fromTo(mapContainer,
+                { boxShadow: '0 5px 15px rgba(0,0,0,0.2)' },
+                { 
+                    boxShadow: '0 15px 40px rgba(52, 152, 219, 0.4)',
+                    duration: 0.6,
+                    yoyo: true,
+                    repeat: 1
+                }
+            );
+        }
+
+        function animateAvailableCountries(region) {
+            // Animer les pays disponibles de la région
+            const svgElement = document.querySelector('#mapContainer svg');
+            if (!svgElement) return;
+
+            Object.keys(availableCountries).forEach((countryCode, index) => {
+                const country = availableCountries[countryCode];
+                if (region === 'world' || country.region === region) {
+                    const countryPath = svgElement.querySelector(`[data-id="${countryCode}"]`);
+                    if (countryPath) {
+                        // Animation de pulse avec délai échelonné
+                        gsap.fromTo(countryPath,
+                            { opacity: 0.7, scale: 0.95 },
+                            {
+                                opacity: 1,
+                                scale: 1,
+                                duration: 0.6,
+                                delay: index * 0.1,
+                                ease: "elastic.out(1, 0.5)",
+                                transformOrigin: "center center"
+                            }
+                        );
+                    }
+                }
+            });
         }
 
         function updateView(region) {
             currentRegion = region;
             const info = regionInfo[region];
             
-            // Mettre à jour l'overlay
-            document.getElementById('mapOverlay').textContent = 
-                `${info.icon} Vue ${info.name} - ${info.count} pays disponible${info.count > 1 ? 's' : ''}`;
+            // Animation GSAP pour le changement de région
+            const overlay = document.getElementById('mapOverlay');
+            gsap.fromTo(overlay,
+                { x: 20, opacity: 0 },
+                { x: 0, opacity: 1, duration: 0.6, ease: "back.out(1.7)" }
+            );
             
-            // Mettre à jour les stats
-            document.getElementById('totalCountries').textContent = info.count;
+            // Zoomer sur la région sélectionnée avec GSAP
+            zoomToRegion(region);
+            
+            // Mettre à jour l'overlay avec animation
+            overlay.textContent = `${info.icon} Vue ${info.name} - ${info.count} pays disponible${info.count > 1 ? 's' : ''}`;
+            
+            // Animer les statistiques avec compteur
+            animateStatCounter('totalCountries', parseInt(document.getElementById('totalCountries').textContent), info.count);
             
             // Calculer le nombre de continents concernés
             let continents = new Set();
@@ -583,37 +761,184 @@
                     continents.add(country.region);
                 }
             });
-            document.getElementById('continentCount').textContent = 
-                region === 'world' ? 3 : 1;
+            const continentCount = region === 'world' ? 3 : 1;
+            animateStatCounter('continentCount', parseInt(document.getElementById('continentCount').textContent), continentCount);
             
-            // Mettre à jour le titre de la liste
-            document.getElementById('listTitle').textContent = 
-                `📋 Pays couverts en ${info.name} (${info.count} pays)`;
+            // Mettre à jour le titre de la liste avec animation
+            const listTitle = document.getElementById('listTitle');
+            gsap.fromTo(listTitle,
+                { y: -10, opacity: 0 },
+                { y: 0, opacity: 1, duration: 0.5, ease: "power2.out", delay: 0.3 }
+            );
+            listTitle.textContent = `📋 Pays couverts en ${info.name} (${info.count} pays)`;
             
-            // Afficher/masquer les listes appropriées
+            // Afficher/masquer les listes appropriées avec animation
             document.querySelectorAll('.countries-by-region').forEach(el => {
-                el.classList.remove('active');
+                if (el.classList.contains('active')) {
+                    gsap.to(el, {
+                        opacity: 0,
+                        y: -20,
+                        duration: 0.3,
+                        onComplete: () => {
+                            el.classList.remove('active');
+                            showNewRegionList(region);
+                        }
+                    });
+                }
             });
             
-            if (region === 'world') {
-                document.getElementById('worldView').classList.add('active');
-            } else if (region === 'africa') {
-                document.getElementById('africaView').classList.add('active');
-            } else if (region === 'europe') {
-                document.getElementById('europeView').classList.add('active');
-            } else if (region === 'north-america') {
-                document.getElementById('northAmericaView').classList.add('active');
-            } else {
-                document.getElementById('emptyView').classList.add('active');
+            // Si aucune liste n'était active, montrer directement
+            if (!document.querySelector('.countries-by-region.active')) {
+                showNewRegionList(region);
             }
+        }
+
+        function showNewRegionList(region) {
+            let viewToShow;
+            if (region === 'world') {
+                viewToShow = document.getElementById('worldView');
+            } else if (region === 'africa') {
+                viewToShow = document.getElementById('africaView');
+            } else if (region === 'europe') {
+                viewToShow = document.getElementById('europeView');
+            } else if (region === 'north-america') {
+                viewToShow = document.getElementById('northAmericaView');
+            } else {
+                viewToShow = document.getElementById('emptyView');
+            }
+            
+            viewToShow.classList.add('active');
+            gsap.fromTo(viewToShow,
+                { opacity: 0, y: 20 },
+                { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }
+            );
+            
+            // Animer chaque pays de la liste avec un délai échelonné
+            const countryItems = viewToShow.querySelectorAll('li');
+            gsap.fromTo(countryItems,
+                { x: -30, opacity: 0 },
+                {
+                    x: 0,
+                    opacity: 1,
+                    duration: 0.4,
+                    stagger: 0.08,
+                    ease: "back.out(1.7)",
+                    delay: 0.2
+                }
+            );
+        }
+
+        function animateStatCounter(elementId, from, to) {
+            const element = document.getElementById(elementId);
+            const counter = { value: from };
+            
+            gsap.to(counter, {
+                value: to,
+                duration: 1,
+                ease: "power2.out",
+                onUpdate: function() {
+                    element.textContent = Math.round(counter.value);
+                },
+                onStart: function() {
+                    gsap.to(element.parentElement, {
+                        scale: 1.1,
+                        duration: 0.3,
+                        ease: "back.out(2)",
+                        yoyo: true,
+                        repeat: 1
+                    });
+                }
+            });
         }
 
         // Initialiser la carte
         initMap();
 
+        // Animations d'entrée au chargement avec GSAP
+        window.addEventListener('load', () => {
+            // Animation du header
+            gsap.from('.header-content', {
+                y: -50,
+                opacity: 0,
+                duration: 0.8,
+                ease: "power3.out"
+            });
+            
+            // Animation des stats cards
+            gsap.from('.stat-card', {
+                y: 30,
+                opacity: 0,
+                duration: 0.6,
+                stagger: 0.15,
+                ease: "back.out(1.7)",
+                delay: 0.3
+            });
+            
+            // Animation des instructions
+            gsap.from('.instruction-item', {
+                x: -30,
+                opacity: 0,
+                duration: 0.5,
+                stagger: 0.1,
+                ease: "power2.out",
+                delay: 0.6
+            });
+            
+            // Animation du conteneur de carte
+            gsap.from('#mapContainer', {
+                scale: 0.95,
+                opacity: 0,
+                duration: 0.8,
+                ease: "power2.out",
+                delay: 0.8
+            });
+            
+            // Animation de la légende
+            gsap.from('.legend', {
+                y: 30,
+                opacity: 0,
+                duration: 0.6,
+                ease: "power2.out",
+                delay: 1
+            });
+            
+            // Animation de la liste des pays
+            gsap.from('.country-list', {
+                y: 30,
+                opacity: 0,
+                duration: 0.6,
+                ease: "power2.out",
+                delay: 1.2
+            });
+        });
+
         // Gérer le changement de région
         document.getElementById('regionSelect').addEventListener('change', function(e) {
+            // Animation du select
+            gsap.fromTo(this,
+                { scale: 1.05 },
+                { scale: 1, duration: 0.3, ease: "back.out(2)" }
+            );
             updateView(e.target.value);
+        });
+        
+        // Ajouter des animations hover sur les stat cards
+        document.querySelectorAll('.stat-card').forEach(card => {
+            card.addEventListener('mouseenter', function() {
+                gsap.to(this, {
+                    scale: 1.05,
+                    duration: 0.3,
+                    ease: "power2.out"
+                });
+            });
+            
+            card.addEventListener('mouseleave', function() {
+                gsap.to(this, {
+                    scale: 1,
+                    duration: 0.3,
+                    ease: "power2.out"
+                });
+            });
         });
     </script>
 </body>
